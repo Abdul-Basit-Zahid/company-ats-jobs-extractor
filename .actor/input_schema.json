@@ -1,0 +1,40 @@
+{
+  "title": "Company ATS Jobs Extractor Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "companies": {
+      "title": "Company Slugs or ATS URLs",
+      "type": "array",
+      "description": "Company board slugs or URLs (e.g. 'stripe', 'figma', 'https://boards.greenhouse.io/openai', 'https://jobs.lever.co/netflix', or 'https://jobs.ashbyhq.com/linear').",
+      "editor": "json",
+      "default": ["stripe"],
+      "prefill": ["stripe", "figma", "openai"]
+    },
+    "atsPlatform": {
+      "title": "ATS Platform",
+      "type": "string",
+      "description": "Select the ATS platform or AUTO to automatically detect Greenhouse, Lever, or Ashby.",
+      "editor": "select",
+      "default": "AUTO",
+      "enum": ["AUTO", "GREENHOUSE", "LEVER", "ASHBY"],
+      "enumTitles": ["Auto Detect", "Greenhouse", "Lever", "Ashby"]
+    },
+    "remoteOnly": {
+      "title": "Remote Only Filter",
+      "type": "boolean",
+      "description": "If enabled, only extracts jobs marked as Remote or Distributed.",
+      "default": false
+    },
+    "maxJobsPerCompany": {
+      "title": "Max Jobs Per Company",
+      "type": "integer",
+      "description": "Maximum number of job openings to collect per company.",
+      "editor": "number",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 1000
+    }
+  },
+  "required": ["companies"]
+}

@@ -1,0 +1,11 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Company ATS Jobs",
+  "properties": {
+    "jobs": {
+      "type": "string",
+      "title": "Active Jobs",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    }
+  }
+}
