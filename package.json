@@ -1,7 +1,7 @@
 {
   "name": "company-ats-jobs-extractor",
   "version": "0.1.0",
-  "description": "Extracts active jobs, departments, locations, and compensation from Greenhouse, Lever, and Ashby ATS APIs.",
+  "description": "Reads open jobs from a company's public Greenhouse, Lever or Ashby job board.",
   "type": "module",
   "main": "src/main.js",
   "engines": {

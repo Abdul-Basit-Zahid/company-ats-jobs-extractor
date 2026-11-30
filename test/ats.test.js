@@ -39,16 +39,51 @@ describe('Company ATS Jobs Extractor Tests', () => {
     assert.equal(job.department, 'Core Infrastructure');
     assert.equal(job.location, 'Remote, US');
     assert.equal(job.isRemote, true);
-    assert.equal(job.employmentType, 'Full-time');
+    assert.equal(job.employmentType, undefined); // not supplied, so not invented
     assert.ok(job.applyUrl.includes('jobs/998877'));
   });
 
-  it('should fetch company jobs from live open ATS', async () => {
-    const res = await fetchCompanyJobs('stripe', { maxJobs: 5 });
-    assert.equal(res.success, true);
-    assert.ok(res.jobs.length > 0);
-    assert.ok(res.jobs[0].title);
-    assert.ok(res.jobs[0].department);
-    assert.ok(res.jobs[0].applyUrl);
+  it('returns exactly what the job board sends, and finds Lever with a plain name', async () => {
+    const lever = [{ id: 'a1', text: 'Designer', hostedUrl: 'https://jobs.lever.co/acme/a1', categories: { location: 'Lahore' } }];
+    await withFakeFetch((url) => url.includes('api.lever.co') ? Response.json(lever) : new Response('', { status: 404 }), async () => {
+      const res = await fetchCompanyJobs('acme');
+      assert.equal(res.success, true);
+      assert.equal(res.platform, 'LEVER');
+      assert.deepEqual(res.jobs.map((j) => j.title), ['Designer']);
+    });
+  });
+
+  it('reports failure, with no made-up data, when the site gives nothing', async () => {
+    for (const reply of [blockedReply, wallReply, offline]) {
+      await withFakeFetch(reply, async () => {
+        const res = await fetchCompanyJobs('acme');
+        assert.equal(res.success, false);
+        assert.ok(res.error);
+        assert.equal((res.jobs || []).length, 0);
+      });
+    }
+  });
+});
+
+async function withFakeFetch(reply, run) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => reply(String(url));
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const blockedReply = () => new Response('blocked', { status: 403 });
+const wallReply = () => new Response('<html><title>Sign up</title></html>', { status: 200 });
+const offline = () => { throw new Error('offline'); };
+
+describe('job dates', () => {
+  it('keeps posted and updated dates apart and invents neither', () => {
+    const a = normalizeJobPosting({ id: 1, title: 'X', updated_at: '2026-11-20T00:00:00Z' }, {});
+    assert.equal(a.postedAt, undefined);
+    assert.equal(a.updatedAt, '2026-11-20T00:00:00.000Z');
+    const b = normalizeJobPosting({ id: 2, title: 'Y', first_published: '2026-10-01T00:00:00Z', updated_at: '2026-11-20T00:00:00Z' }, {});
+    assert.equal(b.postedAt, '2026-10-01T00:00:00.000Z');
   });
 });

@@ -1,15 +1,15 @@
 {
-  "actorSpecification": 1,
-  "name": "company-ats-jobs-extractor",
-  "title": "Company ATS Jobs Extractor (Greenhouse, Lever & Ashby)",
-  "description": "Extracts active jobs, departments, locations, compensation, and application URLs directly from public ATS APIs (Greenhouse, Lever, and Ashby).",
-  "version": "0.1",
-  "meta": {
-    "templateId": "project_empty"
-  },
-  "dockerfile": "../Dockerfile",
-  "input": "./input_schema.json",
-  "minMemoryMbytes": 256,
-  "maxMemoryMbytes": 2048,
-  "output": "./output_schema.json"
+    "actorSpecification": 1,
+    "name": "company-ats-jobs-extractor",
+    "title": "Company Job Board Reader (Greenhouse, Lever, Ashby)",
+    "description": "Reads open jobs from a company's public Greenhouse, Lever or Ashby job board.",
+    "version": "0.1",
+    "meta": {
+        "templateId": "project_empty"
+    },
+    "dockerfile": "../Dockerfile",
+    "input": "./input_schema.json",
+    "minMemoryMbytes": 256,
+    "maxMemoryMbytes": 2048,
+    "output": "./output_schema.json"
 }

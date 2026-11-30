@@ -34,6 +34,8 @@ try {
 
   let totalJobsPushed = 0;
 
+  const failures = [];
+
   for (let i = 0; i < targets.length; i++) {
     const target = targets[i];
     if (processedCompanies.has(target)) {
@@ -47,6 +49,12 @@ try {
       remoteOnly,
       maxJobs: maxJobsPerCompany,
     });
+
+    if (!result.success) {
+      console.warn(`Failed: ${target}: ${result.error}`);
+      failures.push(`${target}: ${result.error}`);
+      continue; // not marked as done, so a later run can try again
+    }
 
     if (result.success && result.jobs.length > 0) {
       console.log(`✓ Retrieved ${result.jobs.length} jobs for ${result.company} (${result.platform}).`);
@@ -77,13 +85,18 @@ try {
     await kvStore.setValue(stateKey, Array.from(processedCompanies));
   }
 
+  // Nothing real was retrieved: end as failed so nobody mistakes it for success.
+  if (totalJobsPushed === 0 && failures.length > 0) {
+    await Actor.fail(`Nothing could be extracted. ${failures[0]}`);
+  }
+
   console.log(`\n======================================================`);
   console.log(`ATS Jobs extraction completed successfully!`);
   console.log(`Total Active Jobs Pushed: ${totalJobsPushed}`);
   console.log(`======================================================`);
 } catch (err) {
   console.error('Fatal error during execution:', err);
-  Actor.exit({ exitCode: 1 });
+  await Actor.fail(`Run failed: ${err.message}`);
 } finally {
   await Actor.exit();
 }
