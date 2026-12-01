@@ -14,6 +14,7 @@ try {
     atsPlatform = 'AUTO',
     remoteOnly = false,
     maxJobsPerCompany = 100,
+    includeDescription = true,
   } = input;
 
   const rawCompanies = Array.isArray(companies) ? companies : [companies].filter(Boolean);
@@ -48,6 +49,7 @@ try {
       atsPlatform,
       remoteOnly,
       maxJobs: maxJobsPerCompany,
+      includeDescription,
     });
 
     if (!result.success) {

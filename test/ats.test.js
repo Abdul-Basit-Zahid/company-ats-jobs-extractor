@@ -87,3 +87,37 @@ describe('job dates', () => {
     assert.equal(b.postedAt, '2026-10-01T00:00:00.000Z');
   });
 });
+
+describe('job descriptions', () => {
+  it('turns Greenhouse web-coded HTML into plain text', () => {
+    const job = normalizeJobPosting({ id: 1, title: 'X', content: '&lt;p&gt;Build &amp;amp; ship.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Node&lt;/li&gt;&lt;/ul&gt;&lt;script&gt;bad()&lt;/script&gt;' }, { platform: 'GREENHOUSE' });
+    assert.equal(job.description, 'Build & ship.\n- Node');
+  });
+  it('joins the Lever parts and uses Ashby plain text', () => {
+    const lever = normalizeJobPosting({ id: 2, text: 'Y', descriptionPlain: 'Intro', lists: [{ text: 'You will', content: '<li>Test</li>' }], additionalPlain: 'Benefits' }, { platform: 'LEVER' });
+    assert.equal(lever.description, 'Intro\n\nYou will\n- Test\n\nBenefits');
+    assert.equal(normalizeJobPosting({ id: 3, title: 'Z', descriptionPlain: ' Plain ' }, { platform: 'ASHBY' }).description, 'Plain');
+  });
+  it('adds nothing when the board sends none, or when switched off', () => {
+    assert.equal(normalizeJobPosting({ id: 4, title: 'Q' }, { platform: 'ASHBY' }).description, undefined);
+    assert.equal(normalizeJobPosting({ id: 5, title: 'Q', descriptionPlain: 'text' }, { platform: 'ASHBY', includeDescription: false }).description, undefined);
+  });
+});
+
+describe('embedded board addresses', () => {
+  it('reads the company from ?for=', () => {
+    for (const url of ['https://boards.greenhouse.io/embed/job_board?for=acme', 'https://boards.greenhouse.io/embed/job_app?token=1&for=acme', 'https://job-boards.greenhouse.io/acme/jobs/12']) {
+      assert.deepEqual(parseCompanyTarget(url), { slug: 'acme', platform: 'GREENHOUSE' }, url);
+    }
+  });
+});
+
+describe('unlisted Ashby jobs', () => {
+  it('leaves out jobs the company did not list', async () => {
+    const jobs = [{ id: 'a', title: 'Shown', isListed: true }, { id: 'b', title: 'Hidden', isListed: false }, { id: 'c', title: 'No flag' }];
+    await withFakeFetch(() => Response.json({ jobs }), async () => {
+      const res = await fetchCompanyJobs('https://jobs.ashbyhq.com/acme');
+      assert.deepEqual(res.jobs.map((j) => j.title), ['Shown', 'No flag']);
+    });
+  });
+});

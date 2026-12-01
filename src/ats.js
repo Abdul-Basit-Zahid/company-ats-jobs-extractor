@@ -13,7 +13,9 @@ export function parseCompanyTarget(input, requestedPlatform = 'AUTO') {
 
   if (str.includes('greenhouse.io')) {
     platform = 'GREENHOUSE';
-    const match = str.match(/greenhouse\.io\/(?:embed\/job_board\/)?([a-zA-Z0-9_-]+)/i);
+    // Embedded boards name the company in "?for=", not in the path.
+    const embedded = str.match(/greenhouse\.io\/embed\/[^?#]*\?(?:[^#]*&)?for=([a-zA-Z0-9_-]+)/i);
+    const match = embedded || str.match(/greenhouse\.io\/(?:embed\/job_board\/)?([a-zA-Z0-9_-]+)/i);
     if (match) slug = match[1];
   } else if (str.includes('lever.co')) {
     platform = 'LEVER';
@@ -30,6 +32,46 @@ export function parseCompanyTarget(input, requestedPlatform = 'AUTO') {
   }
 
   return { slug, platform: platform.toUpperCase() };
+}
+
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bull: '•', hellip: '…' };
+const decodeEntities = (text) => String(text).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code) => {
+  if (code[0] !== '#') return NAMED[code.toLowerCase()] ?? whole;
+  const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+});
+
+/** Turns a job board's HTML into plain text. */
+export function htmlToText(html) {
+  return decodeEntities(String(html)
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<(br|\/p|\/div|\/h[1-6]|\/ul|\/ol)\b[^>]*>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, ''))
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{2,}(?=- )/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** The description text the board sends, or undefined. Nothing is written or guessed. */
+export function jobDescription(raw, platform) {
+  let text = '';
+  if (platform === 'GREENHOUSE' && raw.content) {
+    // Greenhouse sends HTML with its tags written as web codes.
+    text = htmlToText(decodeEntities(raw.content));
+  } else if (platform === 'LEVER') {
+    const parts = [raw.descriptionPlain || htmlToText(raw.description || '')];
+    for (const list of raw.lists || []) parts.push((list.text || '') + '\n' + htmlToText(list.content || ''));
+    parts.push(raw.additionalPlain || htmlToText(raw.additional || ''));
+    text = parts.map((p) => String(p).trim()).filter(Boolean).join('\n\n');
+  } else {
+    text = raw.descriptionPlain || htmlToText(raw.descriptionHtml || '');
+  }
+  text = String(text).trim();
+  return text ? text.slice(0, 50000) : undefined;
 }
 
 /**
@@ -103,6 +145,7 @@ export function normalizeJobPosting(raw, context = {}) {
     applyUrl,
     postedAt,
     updatedAt,
+    description: context.includeDescription === false ? undefined : jobDescription(raw, atsPlatform),
     extractedAt: new Date().toISOString(),
   };
   // Leave out anything the job board did not give us.
@@ -112,53 +155,54 @@ export function normalizeJobPosting(raw, context = {}) {
 /**
  * Fetches Greenhouse jobs
  */
-export async function fetchGreenhouseJobs(slug) {
+export async function fetchGreenhouseJobs(slug, { includeDescription = true } = {}) {
   const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs?content=true`;
   const resp = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OpenWebCheck/2.0)' },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(30000),
   });
   if (!resp.ok) return null;
   const data = await resp.json();
   const rawJobs = data?.jobs || [];
-  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'GREENHOUSE' }));
+  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'GREENHOUSE', includeDescription }));
 }
 
 /**
  * Fetches Lever jobs
  */
-export async function fetchLeverJobs(slug) {
+export async function fetchLeverJobs(slug, { includeDescription = true } = {}) {
   const url = `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`;
   const resp = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OpenWebCheck/2.0)' },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(30000),
   });
   if (!resp.ok) return null;
   const rawJobs = await resp.json();
   if (!Array.isArray(rawJobs)) return null;
-  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'LEVER' }));
+  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'LEVER', includeDescription }));
 }
 
 /**
  * Fetches Ashby jobs
  */
-export async function fetchAshbyJobs(slug) {
+export async function fetchAshbyJobs(slug, { includeDescription = true } = {}) {
   const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`;
   const resp = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OpenWebCheck/2.0)' },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(30000),
   });
   if (!resp.ok) return null;
   const data = await resp.json();
-  const rawJobs = data?.jobs || [];
-  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'ASHBY' }));
+  // Ashby: "isListed": false means the job should only be reachable by its direct link, so it is left out.
+  const rawJobs = (data?.jobs || []).filter((j) => j.isListed !== false);
+  return rawJobs.map((j) => normalizeJobPosting(j, { company: slug, platform: 'ASHBY', includeDescription }));
 }
 
 /**
  * Fetches company jobs across ATS platforms
  */
 export async function fetchCompanyJobs(inputTarget, options = {}) {
-  const { atsPlatform = 'AUTO', remoteOnly = false, maxJobs = 100 } = options;
+  const { atsPlatform = 'AUTO', remoteOnly = false, maxJobs = 100, includeDescription = true } = options;
   const { slug, platform } = parseCompanyTarget(inputTarget, atsPlatform);
 
   let jobs = null;
@@ -175,7 +219,7 @@ export async function fetchCompanyJobs(inputTarget, options = {}) {
   for (const name of wanted) {
     if (!fetchers[name]) continue;
     try {
-      const found = await fetchers[name](slug);
+      const found = await fetchers[name](slug, { includeDescription });
       if (found) {
         jobs = found;
         foundOn = name;

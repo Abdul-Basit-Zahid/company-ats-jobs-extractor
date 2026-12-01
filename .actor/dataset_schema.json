@@ -1,0 +1,62 @@
+{
+    "actorSpecification": 1,
+    "fields": {},
+    "views": {
+        "overview": {
+            "title": "Jobs",
+            "transformation": {
+                "fields": [
+                    "company",
+                    "title",
+                    "department",
+                    "location",
+                    "isRemote",
+                    "employmentType",
+                    "applyUrl",
+                    "postedAt",
+                    "updatedAt",
+                    "atsPlatform"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "company": {
+                        "label": "Company"
+                    },
+                    "title": {
+                        "label": "Job title"
+                    },
+                    "department": {
+                        "label": "Department"
+                    },
+                    "location": {
+                        "label": "Location"
+                    },
+                    "isRemote": {
+                        "label": "Looks remote",
+                        "format": "boolean"
+                    },
+                    "employmentType": {
+                        "label": "Type"
+                    },
+                    "applyUrl": {
+                        "label": "Apply link",
+                        "format": "link"
+                    },
+                    "postedAt": {
+                        "label": "Posted",
+                        "format": "date"
+                    },
+                    "updatedAt": {
+                        "label": "Last updated",
+                        "format": "date"
+                    },
+                    "atsPlatform": {
+                        "label": "Board"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -6,8 +6,8 @@
         "companies": {
             "title": "Company Slugs or ATS URLs",
             "type": "array",
-            "description": "Company board slugs or URLs (e.g. 'stripe', 'figma', 'https://boards.greenhouse.io/openai', 'https://jobs.lever.co/netflix', or 'https://jobs.ashbyhq.com/linear').",
-            "editor": "json",
+            "description": "Board names or board links, one per line",
+            "editor": "stringList",
             "default": [
                 "stripe"
             ],
@@ -20,7 +20,7 @@
         "atsPlatform": {
             "title": "ATS Platform",
             "type": "string",
-            "description": "Select the ATS platform or AUTO to automatically detect Greenhouse, Lever, or Ashby.",
+            "description": "AUTO (default) tries Greenhouse, then Lever, then Ashby for a plain name",
             "editor": "select",
             "default": "AUTO",
             "enum": [
@@ -39,17 +39,23 @@
         "remoteOnly": {
             "title": "Remote Only Filter",
             "type": "boolean",
-            "description": "If enabled, only extracts jobs marked as Remote or Distributed.",
+            "description": "Keep only jobs that look remote",
             "default": false
         },
         "maxJobsPerCompany": {
             "title": "Max Jobs Per Company",
             "type": "integer",
-            "description": "Maximum number of job openings to collect per company.",
+            "description": "Most jobs per company (default 100, up to 1,000)",
             "editor": "number",
             "default": 100,
             "minimum": 1,
             "maximum": 1000
+        },
+        "includeDescription": {
+            "title": "Include job descriptions",
+            "type": "boolean",
+            "description": "Add description text (on by default)",
+            "default": true
         }
     },
     "required": [
