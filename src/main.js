@@ -3,9 +3,12 @@
  * Apify Actor Main Entrypoint
  */
 import { Actor } from 'apify';
+import { savedKeys, saveRows } from './billing.js';
 import { fetchCompanyJobs } from './ats.js';
 
 await Actor.init();
+
+const jobKey = (job) => JSON.stringify([job.atsPlatform, job.company, job.id || job.applyUrl, job.title]);
 
 try {
   const input = (await Actor.getInput()) || {};
@@ -34,6 +37,9 @@ try {
   const processedCompanies = new Set((await kvStore.getValue(stateKey)) || []);
 
   let totalJobsPushed = 0;
+  const saved = await savedKeys(jobKey);
+  if (saved.size) console.log(`Resuming: ${saved.size} job(s) are already saved and will not be charged again.`);
+  let stoppedByLimit = false;
 
   const failures = [];
 
@@ -61,26 +67,17 @@ try {
     if (result.success && result.jobs.length > 0) {
       console.log(`✓ Retrieved ${result.jobs.length} jobs for ${result.company} (${result.platform}).`);
 
-      for (const job of result.jobs) {
-        // Spending limit guard
-        try {
-          const chargingManager = Actor.getChargingManager();
-          if (chargingManager && typeof chargingManager.calculateMaxEventChargeCountWithinLimit === 'function') {
-            const canCharge = chargingManager.calculateMaxEventChargeCountWithinLimit('active-job');
-            if (canCharge < 1) {
-              console.warn('Reached maximum spending limit. Stopping further processing.');
-              break;
-            }
-          }
-        } catch {
-          // Local runs
-        }
-
-        await Actor.pushData(job, 'active-job');
-        totalJobsPushed++;
-      }
+      const outcome = await saveRows(result.jobs, { event: 'active-job', keyOf: jobKey, saved });
+      totalJobsPushed += outcome.added;
+      stoppedByLimit = outcome.stopped;
     } else {
       console.log(`No active jobs found for "${target}".`);
+    }
+
+    if (stoppedByLimit) {
+      // Not marked as done, so a resurrected run with a higher limit finishes it.
+      console.warn('Reached your maximum cost. Stopping here.');
+      break;
     }
 
     processedCompanies.add(target);
@@ -88,7 +85,7 @@ try {
   }
 
   // Nothing real was retrieved: end as failed so nobody mistakes it for success.
-  if (totalJobsPushed === 0 && failures.length > 0) {
+  if (saved.size === 0 && !stoppedByLimit && failures.length > 0) {
     await Actor.fail(`Nothing could be extracted. ${failures[0]}`);
   }
 
